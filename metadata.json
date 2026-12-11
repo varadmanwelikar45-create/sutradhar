@@ -1,0 +1,6 @@
+{
+  "name": "Sutradhar — Worker Portal",
+  "description": "Cooperative gig services worker login and basic portal for household and community services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

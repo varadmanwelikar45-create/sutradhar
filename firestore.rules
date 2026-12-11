@@ -1,0 +1,197 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(workerId) {
+      return isSignedIn() && request.auth.uid == workerId;
+    }
+
+    function isValidSkill(skill) {
+      return skill in [
+        'Electrical',
+        'Plumbing',
+        'Carpentry',
+        'Household Care',
+        'Appliance Repair',
+        'Rural & Agri Aid'
+      ];
+    }
+
+    function isValidWorkerProfile(data) {
+      return data.keys().hasAll([
+        'uid',
+        'workerCode',
+        'name',
+        'email',
+        'phone',
+        'skill',
+        'ward',
+        'verified',
+        'onDuty',
+        'earningsToday',
+        'completedJobs',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'workerCode',
+        'name',
+        'email',
+        'phone',
+        'skill',
+        'ward',
+        'verified',
+        'onDuty',
+        'earningsToday',
+        'completedJobs',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+      && data.workerCode is string && data.workerCode.size() >= 5 && data.workerCode.size() <= 32 && data.workerCode.matches('^[A-Z0-9\\-]+$')
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+      && data.email is string && data.email.size() >= 5 && data.email.size() <= 150
+      && data.phone is string && data.phone.size() == 10 && data.phone.matches('^[6-9][0-9]{9}$')
+      && isValidSkill(data.skill)
+      && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 120
+      && data.verified is bool
+      && data.onDuty is bool
+      && data.earningsToday is number && data.earningsToday >= 0 && data.earningsToday <= 1000000
+      && data.completedJobs is number && data.completedJobs >= 0 && data.completedJobs <= 100000;
+    }
+
+    function isValidJobStatus(status) {
+      return status in ['pending', 'accepted', 'completed', 'declined'];
+    }
+
+    function isValidWorkerJob(data, workerId) {
+      return data.keys().hasAll([
+        'workerId',
+        'title',
+        'customerName',
+        'area',
+        'distanceKm',
+        'payoutInr',
+        'scheduledFor',
+        'startOtp',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'workerId',
+        'title',
+        'customerName',
+        'area',
+        'distanceKm',
+        'payoutInr',
+        'scheduledFor',
+        'startOtp',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.workerId is string && data.workerId.size() >= 1 && data.workerId.size() <= 128
+      && data.workerId == workerId && data.workerId == request.auth.uid
+      && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+      && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
+      && data.area is string && data.area.size() >= 2 && data.area.size() <= 120
+      && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 200
+      && data.payoutInr is number && data.payoutInr >= 0 && data.payoutInr <= 500000
+      && data.scheduledFor is string && data.scheduledFor.size() >= 2 && data.scheduledFor.size() <= 80
+      && data.startOtp is string && data.startOtp.size() == 4 && data.startOtp.matches('^[0-9]{4}$')
+      && isValidJobStatus(data.status);
+    }
+
+    // Private Worker Profile (Owner-only PII protection, no collection listing)
+    match /workers/{workerId} {
+      allow get: if isValidId(workerId) && isOwner(workerId);
+      allow list: if false;
+
+      allow create: if isValidId(workerId)
+        && isOwner(workerId)
+        && isValidWorkerProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workerId)
+        && isOwner(workerId)
+        && isValidWorkerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().workerCode == existing().workerCode
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['onDuty', 'updatedAt']))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['earningsToday', 'completedJobs', 'updatedAt'])
+              && incoming().earningsToday >= existing().earningsToday
+              && incoming().completedJobs >= existing().completedJobs)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'skill', 'ward', 'verified', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      // Worker Jobs Subcollection (Master Gate checks parent worker document exists)
+      match /jobs/{jobId} {
+        allow get: if isValidId(workerId)
+          && isValidId(jobId)
+          && isOwner(workerId)
+          && exists(/databases/$(database)/documents/workers/$(workerId));
+
+        allow list: if isValidId(workerId)
+          && isOwner(workerId)
+          && resource.data.workerId == request.auth.uid;
+
+        allow create: if isValidId(workerId)
+          && isValidId(jobId)
+          && isOwner(workerId)
+          && isValidWorkerJob(incoming(), workerId)
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workers/$(workerId));
+
+        allow update: if isValidId(workerId)
+          && isValidId(jobId)
+          && isOwner(workerId)
+          && isValidWorkerJob(incoming(), workerId)
+          && existing().status in ['pending', 'accepted']
+          && incoming().workerId == existing().workerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && (
+            (existing().status == 'pending' && incoming().status in ['accepted', 'declined'])
+            || (existing().status == 'accepted' && incoming().status == 'completed')
+          );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

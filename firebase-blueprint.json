@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "WorkerProfile": {
+      "title": "WorkerProfile",
+      "description": "Private profile and duty state for a registered cooperative worker.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the worker.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workerCode": {
+          "type": "string",
+          "description": "Cooperative worker identifier.",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the worker.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Worker login email address.",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit Indian mobile number.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[6-9][0-9]{9}$"
+        },
+        "skill": {
+          "type": "string",
+          "description": "Primary cooperative service skill.",
+          "enum": [
+            "Electrical",
+            "Plumbing",
+            "Carpentry",
+            "Household Care",
+            "Appliance Repair",
+            "Rural & Agri Aid"
+          ]
+        },
+        "ward": {
+          "type": "string",
+          "description": "Service area or municipal ward.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Whether basic KYC verification was completed."
+        },
+        "onDuty": {
+          "type": "boolean",
+          "description": "Whether the worker is currently available for nearby jobs."
+        },
+        "earningsToday": {
+          "type": "number",
+          "description": "Earnings accumulated today in INR."
+        },
+        "completedJobs": {
+          "type": "number",
+          "description": "Count of completed jobs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "workerCode",
+        "name",
+        "email",
+        "phone",
+        "skill",
+        "ward",
+        "verified",
+        "onDuty",
+        "earningsToday",
+        "completedJobs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkerJob": {
+      "title": "WorkerJob",
+      "description": "Service request assigned to a cooperative worker.",
+      "type": "object",
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "description": "Owner worker Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short job description.",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer display name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "area": {
+          "type": "string",
+          "description": "Ward or neighborhood for the booking.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Approximate distance in kilometers."
+        },
+        "payoutInr": {
+          "type": "number",
+          "description": "Worker payout in INR."
+        },
+        "scheduledFor": {
+          "type": "string",
+          "description": "Scheduled slot text.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "startOtp": {
+          "type": "string",
+          "description": "4-digit doorstep verification code.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Workflow state of the job.",
+          "enum": ["pending", "accepted", "completed", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "workerId",
+        "title",
+        "customerName",
+        "area",
+        "distanceKm",
+        "payoutInr",
+        "scheduledFor",
+        "startOtp",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workers/{workerId}": {
+      "schema": {
+        "$ref": "#/entities/WorkerProfile"
+      },
+      "description": "Private worker profile and duty document keyed by Firebase Auth UID."
+    },
+    "/workers/{workerId}/jobs/{jobId}": {
+      "schema": {
+        "$ref": "#/entities/WorkerJob"
+      },
+      "description": "Subcollection of service bookings for a specific worker."
+    }
+  }
+}
